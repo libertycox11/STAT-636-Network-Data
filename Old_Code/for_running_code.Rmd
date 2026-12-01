@@ -840,7 +840,7 @@ cat("====================================================\n")
 
 ## Changing K to something else
 
-```{r}
+```{}
 G_comp <- components(G)
 vert_lcc <- V(G)[G_comp$membership == which.max(G_comp$csize)]
 G_lcc <- induced_subgraph(G,  vert_lcc)
@@ -1244,18 +1244,36 @@ for (k in 1:K) {
 
 
 # Method 3: Louvain 
-I added this code but haven't tested it yet (Aysegul on 11/16):)
+
+I added this code but haven't tested it yet (Aysegul on 11/16) :)
 
 ```{r}
-set.seed(1) 
-cl = cluster_louvain(G)
+library(igraph)
 
-length(cl)                                    # number of communities found
+set.seed(42) 
+# Option A -- use G_lcc (recommended for direct DCSBM comparison)
+cl <- cluster_louvain(G_lcc)
+
+# Option B -- use G (fine for Louvain alone, not comparable to DCSBM)
+# cl <- cluster_louvain(G)
+
+
+
+length(sizes(cl))                             # number of communities found
 modularity(cl)                                # Q of the final partition
 summary(as.numeric(sizes(cl)))                # how big the communities are
 head(sort(sizes(cl), decreasing = TRUE), 10)  # the 10 largest communities
 
 memb = membership(cl)                         # community of each product (named by SNAP ID)
+
+# Full size distribution table
+# How many communities of each size exist?
+size_table <- table(sizes(cl))
+cat("\nFull community size distribution (size : count):\n")
+print(size_table)
+
+# Go to new code here ---
+
 
 # The hierarchy: one row per level, from small early groups to the final ones
 dim(cl$memberships)
@@ -1265,5 +1283,160 @@ cl_fine = cluster_louvain(G, resolution = 2)
 length(cl_fine)
 ```
 
+```{r}
+# ---------------------------------------------------
+# HIERARCHY: Louvain builds communities in levels
+# ---------------------------------------------------
+# dim(cl$memberships) returns [num_levels x num_nodes]
+# Row 1 = finest partition (most communities, smallest)
+# Last row = coarsest partition (fewest communities, largest)
+# This mirrors the class concept of resolution --
+# the hierarchy IS the multi-resolution structure
+cat("\nHierarchy dimensions [levels x nodes]:\n")
+print(dim(cl$memberships))
+cat("Number of hierarchical levels:", nrow(cl$memberships), "\n")
 
+# Communities at each level
+cat("\nNumber of communities at each hierarchical level:\n")
+for (i in 1:nrow(cl$memberships)) {
+  cat(sprintf("  Level %d: %d communities\n",
+              i,
+              length(unique(cl$memberships[i, ]))))
+}
+
+
+# ---------------------------------------------------
+# MEMBERSHIP VECTOR
+# ---------------------------------------------------
+memb <- membership(cl)   # community label for each node
+
+cat("\nCommunity size breakdown:\n")
+comm_sizes_louv <- sort(table(memb), decreasing = TRUE)
+size_df <- data.frame(
+  Community = names(comm_sizes_louv),
+  Size      = as.integer(comm_sizes_louv),
+  Pct_LCC   = round(100 * as.integer(comm_sizes_louv) / vcount(G_lcc), 3)
+)
+print(head(size_df, 20), row.names = FALSE)  # show top 20 communities by size
+
+
+# ---------------------------------------------------
+# DEGREE DISTRIBUTION WITHIN EACH COMMUNITY
+# Pattern: hist(degree(karate)) -- (2.2)
+# Only plot the top 4 largest communities to keep
+# the output manageable
+# ---------------------------------------------------
+top4_comm  <- as.integer(names(head(sort(table(memb),
+                                         decreasing = TRUE), 4)))
+deg_lcc    <- degree(G_lcc)
+
+par(mfrow = c(2, 2))
+for (k in top4_comm) {
+  idx <- which(memb == k)
+  hist(deg_lcc[idx],
+       breaks = 50,
+       col    = "steelblue",
+       border = "white",
+       main   = paste0("Louvain Community ", k,
+                       "  (n=", format(length(idx), big.mark=","), ")"),
+       xlab   = "Degree",
+       ylab   = "Count")
+}
+par(mfrow = c(1, 1))
+
+# ---------------------------------------------------
+# RESOLUTION PARAMETER: finer vs coarser partition
+# resolution > 1 = more, smaller communities
+# resolution < 1 = fewer, larger communities
+# ---------------------------------------------------
+set.seed(42)
+cl_fine   <- cluster_louvain(G_lcc, resolution = 2)
+cl_coarse <- cluster_louvain(G_lcc, resolution = 0.5)
+
+cat("\n--- Resolution Comparison ---\n")
+cat(sprintf("  resolution = 0.5 (coarse) : %d communities,  Q = %.4f\n",
+            length(sizes(cl_coarse)),
+            modularity(cl_coarse)))
+cat(sprintf("  resolution = 1.0 (default): %d communities,  Q = %.4f\n",
+            length(sizes(cl)),
+            modularity(cl)))
+cat(sprintf("  resolution = 2.0 (fine)   : %d communities,  Q = %.4f\n",
+            length(sizes(cl_fine)),
+            modularity(cl_fine)))
+
+```
+
+
+```{r}
+# ---------------------------------------------------
+# ADDITIONAL SUMMARY STATISTICS ON LOUVAIN PARTITION
+# ---------------------------------------------------
+
+# What proportion of nodes are in communities
+# of size >= 1000 (substantial communities)?
+large_comm_mask <- sizes(cl) >= 1000
+cat(sprintf("\nCommunities with >= 1000 members : %d\n",
+            sum(large_comm_mask)))
+cat(sprintf("Nodes in large communities       : %s (%.2f%%)\n",
+            format(sum(sizes(cl)[large_comm_mask]), big.mark = ","),
+            100 * sum(sizes(cl)[large_comm_mask]) / vcount(G_lcc)))
+
+# Communities with < 10 members (tiny satellites)
+tiny_comm_mask <- sizes(cl) < 10
+cat(sprintf("Communities with < 10 members    : %d\n",
+            sum(tiny_comm_mask)))
+cat(sprintf("Nodes in tiny communities        : %s (%.2f%%)\n",
+            format(sum(sizes(cl)[tiny_comm_mask]), big.mark = ","),
+            100 * sum(sizes(cl)[tiny_comm_mask]) / vcount(G_lcc)))
+
+
+# ---------------------------------------------------
+# TOP 10 HUB PRODUCTS PER LOUVAIN COMMUNITY
+# Top 4 largest communities only
+# No metadata merge since MetaDataParsed.txt
+# was not parsed -- Product_ID only
+# ---------------------------------------------------
+top4_comm <- as.integer(names(head(sort(table(memb),
+                                        decreasing = TRUE), 4)))
+deg_lcc   <- degree(G_lcc)
+
+cat("\n--- Top 10 Hub Products Per Louvain Community (top 4) ---\n")
+
+for (k in top4_comm) {
+  idx          <- which(memb == k)
+  deg_k        <- deg_lcc[idx]
+  top10_local  <- order(deg_k, decreasing = TRUE)[1:10]
+  top10_global <- idx[top10_local]
+
+  df <- data.frame(
+    Rank       = 1:10,
+    Product_ID = as.integer(top10_global),
+    Degree     = deg_lcc[top10_global]
+  )
+
+  cat(sprintf("\nLouvain Community %d  (total: %s products)\n",
+              k, format(length(idx), big.mark = ",")))
+  print(df, row.names = FALSE)
+}
+
+# ---------------------------------------------------
+# COMPARE LOUVAIN TO DCSBM CONCEPTUALLY IN NUMBERS
+# Since dcsbm_clusters is not available, we summarize
+# the key numerical differences between the two methods
+# for your report
+# ---------------------------------------------------
+cat("\n")
+cat("====================================================\n")
+cat("   LOUVAIN vs DCSBM: NUMERICAL COMPARISON          \n")
+cat("====================================================\n")
+cat("  Metric                  DCSBM        Louvain     \n")
+cat("----------------------------------------------------\n")
+cat(sprintf("  K (num communities)   : %-12d %d\n",        4, length(sizes(cl))))
+cat(sprintf("  Modularity (Q)        : %-12s %.4f\n",      "see output", modularity(cl)))
+cat(sprintf("  Largest community     : %-12s %d nodes\n",  "228,030", max(sizes(cl))))
+cat(sprintf("  Smallest community    : %-12s %d nodes\n",  "130",     min(sizes(cl))))
+cat(sprintf("  K chosen by           : %-12s %s\n",        "User (K=4)", "Algorithm"))
+cat("====================================================\n")
+
+```
 
