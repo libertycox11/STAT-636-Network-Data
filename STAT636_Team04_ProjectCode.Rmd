@@ -2,11 +2,13 @@
 title: "STAT636_Team04_ProjectCode"
 author: "Liberty Cox"
 date: "2026-12-01"
-output: html_document
+output:
+  pdf_document: default
+  html_document: default
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
 
 setwd("C:/GitHub/STAT-636-Network-Data")   # change to YOUR directory
 
@@ -424,6 +426,19 @@ size_df <- data.frame(
 print(head(size_df, 20), row.names = FALSE)  # show top 20 communities by size
 
 
+top20_sizes <- head(sort(sizes(cl), decreasing = TRUE), 20)
+
+barplot(top20_sizes,
+        names.arg = names(top20_sizes),
+        col       = "steelblue",
+        border    = "white",
+        main      = "Top 20 Louvain Community Sizes",
+        xlab      = "Community ID",
+        ylab      = "Number of Nodes",
+        las       = 2,
+        cex.names = 0.7)
+
+
 # DEGREE DISTRIBUTION WITHIN EACH COMMUNITY
 # Pattern: hist(degree(karate)) -- (2.2)
 top4_comm  <- as.integer(names(head(sort(table(memb),
@@ -444,7 +459,10 @@ for (k in top4_comm) {
 }
 par(mfrow = c(1, 1))
 
+```
 
+
+```{r}
 # RESOLUTION PARAMETER: finer vs coarser partition
 set.seed(42)
 cl_fine   <- cluster_louvain(G_lcc, resolution = 2)
