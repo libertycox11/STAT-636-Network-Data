@@ -10,7 +10,7 @@ output:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
 
-setwd("C:/GitHub/STAT-636-Network-Data")   # change to YOUR directory
+setwd("C:/Users/aysbu/Desktop/FALL 2026/Multivariate/project/STAT-636-Network-Data")   # change to YOUR directory
 
 library(Matrix)
 library(lattice)
@@ -33,9 +33,31 @@ mean(degree(G))          # 6.87
 transitivity(G)          # 0.236
 edge_density(G)          # 2.6e-05
 
+
 degree_vals = 0:max(degree(G))
 plot(degree_vals, degree_distribution(G), log = "xy",
      xlab = "Degree", ylab = "Proportion", main = "Degree distribution")
+
+
+f_d = degree_distribution(G)
+d = 0:(length(f_d) - 1)
+# ---- Corrected log-log plot ---
+# A log scale can't show 0, so drop degree 0 and any degree with proportion 0
+keep = d > 0 & f_d > 0
+plot(d[keep], f_d[keep], log = "xy",
+     xlab = "Degree", ylab = "Proportion of products",
+     main = "Log-log plot of degree distribution")
+abline(v = 5, lty = 2, col = "grey50")   # cap artifact at degree 5 (spike)
+
+
+
+#zoom in on the degree distribution barplot
+max_show = 50 
+barplot(f_d[1:(max_show + 1)],
+        names.arg = 0:max_show, 
+        xlab = "Degree", ylab = "Proportion",
+        main = "Degree distribution (degrees 0-50)")
+
 
 # Explains the spike at degree 5: crawl recorded at most 5 co-purchases per product
 table(table(edges[, 1]))
@@ -57,7 +79,7 @@ alpha_t = sapply(1:5000, function(k) {
   alpha = 1 + 1/mean(log(Y/sort.deg[k+1]))
   alpha
 })
-plot(alpha_t, type = "l", ylim=c(3, 4.5),
+plot(alpha_t, ylim=c(3, 4.5),
      xlab = "k(number of top products used)", ylab="Estimated alpha", main = "Hill plot")
 
 # Centrality (2-1)
